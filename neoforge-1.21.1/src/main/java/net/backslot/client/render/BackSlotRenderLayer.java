@@ -19,10 +19,12 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.TridentItem;
+import org.joml.Vector3f;
 
 public class BackSlotRenderLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private static final float DEFAULT_BACK_SCALE = 0.95F;
     private static final float DEFAULT_BELT_SCALE = 0.85F;
+    private static final float SCALE_TOLERANCE = 0.01F;
 
     public BackSlotRenderLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> renderer) {
         super(renderer);
@@ -177,7 +179,7 @@ public class BackSlotRenderLayer extends RenderLayer<AbstractClientPlayer, Playe
 
                 poseStack.scale(backScale, backScale, backScale);
 
-                renderItem(poseStack, buffer, packedLight, player, back, ItemDisplayContext.HEAD);
+                renderWeapon(poseStack, buffer, packedLight, player, back, 1.0D);
             }
 
             poseStack.popPose();
@@ -232,7 +234,8 @@ public class BackSlotRenderLayer extends RenderLayer<AbstractClientPlayer, Playe
                 poseStack.mulPose(Axis.ZP.rotationDegrees(beltRotationZ));
                 poseStack.scale(beltScale, beltScale, beltScale);
 
-                renderItem(poseStack, buffer, packedLight, player, belt, ItemDisplayContext.HEAD);
+                // The belt is rotated by -90 degrees, so "away from the body" is -Z here.
+                renderWeapon(poseStack, buffer, packedLight, player, belt, -1.0D);
             }
 
             poseStack.popPose();
@@ -242,6 +245,40 @@ public class BackSlotRenderLayer extends RenderLayer<AbstractClientPlayer, Playe
     private static boolean isLocalPlayer(AbstractClientPlayer player) {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.player != null && player.getUUID().equals(minecraft.player.getUUID());
+    }
+
+    /**
+     * Renders a weapon with its HEAD display transform, unless the item uses that transform to distort the model
+     * (Iron's Arms 'n Artifice guns are 2.7x wider on the head). Those use the FIXED transform instead, turned to hang
+     * diagonally like other weapons. Hand transforms are avoided because mods may attach held-only effects to them.
+     */
+    private static void renderWeapon(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            int packedLight,
+            AbstractClientPlayer player,
+            ItemStack stack,
+            double outwardZ
+    ) {
+        if (!hasDistortedHeadTransform(player, stack)) {
+            renderItem(poseStack, buffer, packedLight, player, stack, ItemDisplayContext.HEAD);
+            return;
+        }
+
+        poseStack.translate(-3.0D / 16.0D, 5.0D / 16.0D, outwardZ * 1.5D / 16.0D);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(-135.0F));
+        renderItem(poseStack, buffer, packedLight, player, stack, ItemDisplayContext.FIXED);
+    }
+
+    private static boolean hasDistortedHeadTransform(AbstractClientPlayer player, ItemStack stack) {
+        Vector3f scale = Minecraft.getInstance().getItemRenderer()
+                .getModel(stack, player.level(), player, 0)
+                .getTransforms()
+                .getTransform(ItemDisplayContext.HEAD)
+                .scale;
+
+        return Math.abs(scale.x() - scale.y()) > SCALE_TOLERANCE
+                || Math.abs(scale.y() - scale.z()) > SCALE_TOLERANCE;
     }
 
     private static void renderItem(
