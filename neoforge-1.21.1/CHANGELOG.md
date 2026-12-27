@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Fixed Iron's Arms 'n Artifice guns appearing stretched and sticking out of the player in the Back Slot and Belt Slot on NeoForge.
+
 ## [1.1.1]
 
 ### Fixed
